@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: case-management
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/case_management_db
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 20
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      pool-name: CaseManagementPool
+
+  jpa:
+    hibernate:
+      ddl-auto: validate           # schema is managed via schema.sql
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+        format_sql: true
+
+  sql:
+    init:
+      mode: always                 # runs schema.sql on startup
+      schema-locations: classpath:schema.sql
+
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+
+# Scheduler claim config
+case:
+  scheduler:
+    claim-batch-size: 50          # how many REPAIR cases a scheduler node claims per run
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+
+logging:
+  level:
+    com.casemanagement: INFO
+    org.hibernate.SQL: WARN
