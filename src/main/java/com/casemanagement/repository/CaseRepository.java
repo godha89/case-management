@@ -57,3 +57,6 @@ public interface CaseRepository extends JpaRepository<CaseEntity, Long> {
     @Query("SELECT c FROM CaseEntity c WHERE c.caseId = :caseId")
     Optional<CaseEntity> findByIdWithLock(@Param("caseId") Long caseId);
 }
+
+    // Used by MetricsConfig gauge — must be fast (hits idx_cases_status_replayable)
+    long countByStatus(CaseStatus status);

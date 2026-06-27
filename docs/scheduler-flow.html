@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>body{margin:0;padding:16px;background:#fff;font-family:system-ui,sans-serif;}</style>
+</head><body>
+<svg width="100%" viewBox="0 0 680 762" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>Scheduler concurrency and idempotency flow</title>
+<desc>Four-step flow: acquire rows with SKIP LOCKED, claim atomically with OCC, guard with idempotency key, then process and release lock.</desc>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <style>
+    text { font-family: system-ui, sans-serif; fill: #3d3d3a; }
+    .th  { font-size: 14px; font-weight: 500; }
+    .ts  { font-size: 12px; font-weight: 400; fill: #5f5e5a; }
+    .dim { font-size: 12px; fill: #888780; }
+    .step{ font-size: 11px; fill: #888780; font-weight: 500; letter-spacing: .04em; }
+    .arr-line { stroke: #b4b2a9; stroke-width: 1; fill: none; }
+  </style>
+</defs>
+
+<!-- ─── External entry ──────────────────────────────────── -->
+<rect x="190" y="18" width="300" height="36" rx="6" fill="#F1EFE8" stroke="#B4B2A9" stroke-width="0.5"/>
+<text class="th" x="340" y="36" text-anchor="middle" dominant-baseline="central">Multiple scheduler instances (A, B, C…)</text>
+
+<line x1="340" y1="54" x2="340" y2="82" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+
+<!-- ─── Step 1: Acquire ─────────────────────────────────── -->
+<text class="step" x="16" y="100">① ACQUIRE</text>
+<rect x="190" y="88" width="300" height="52" rx="6" fill="#E1F5EE" stroke="#5DCAA5" stroke-width="0.5"/>
+<text class="th" x="340" y="108" text-anchor="middle" dominant-baseline="central" fill="#085041">SELECT … FOR UPDATE SKIP LOCKED</text>
+<text class="ts" x="340" y="127" text-anchor="middle" dominant-baseline="central" fill="#0F6E56">status IN ('REPAIR', 'REJECTED')</text>
+
+<line x1="340" y1="140" x2="340" y2="150" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+
+<!-- Diamond 1 -->
+<polygon points="340,152 404,174 340,196 276,174" fill="#F1EFE8" stroke="#B4B2A9" stroke-width="0.5"/>
+<text class="ts" x="340" y="177" text-anchor="middle" dominant-baseline="central">Rows found?</text>
+
+<text class="dim" x="407" y="169">NO</text>
+<line x1="404" y1="174" x2="484" y2="174" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+<rect x="484" y="161" width="160" height="26" rx="6" fill="#F1EFE8" stroke="#B4B2A9" stroke-width="0.5"/>
+<text class="ts" x="564" y="174" text-anchor="middle" dominant-baseline="central">No rows — sleep &amp; retry</text>
+
+<text class="dim" x="344" y="207">YES</text>
+<line x1="340" y1="196" x2="340" y2="216" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+
+<!-- ─── Step 2: Atomic claim ────────────────────────────── -->
+<text class="step" x="16" y="234">② CLAIM</text>
+<rect x="190" y="222" width="300" height="54" rx="6" fill="#EEEDFE" stroke="#AFA9EC" stroke-width="0.5"/>
+<text class="th" x="340" y="241" text-anchor="middle" dominant-baseline="central" fill="#26215C">UPDATE cases — atomic claim</text>
+<text class="ts" x="340" y="260" text-anchor="middle" dominant-baseline="central" fill="#3C3489">locked_by · lock_expires_at · version++</text>
+
+<line x1="340" y1="276" x2="340" y2="286" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+
+<!-- Diamond 2 -->
+<polygon points="340,288 404,310 340,332 276,310" fill="#F1EFE8" stroke="#B4B2A9" stroke-width="0.5"/>
+<text class="ts" x="340" y="313" text-anchor="middle" dominant-baseline="central">0 rows updated?</text>
+
+<text class="dim" x="407" y="305">YES</text>
+<line x1="404" y1="310" x2="484" y2="310" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+<rect x="484" y="297" width="160" height="26" rx="6" fill="#FAECE7" stroke="#F0997B" stroke-width="0.5"/>
+<text class="ts" x="564" y="310" text-anchor="middle" dominant-baseline="central" fill="#4A1B0C">Version conflict — skip</text>
+
+<text class="dim" x="344" y="343">NO</text>
+<line x1="340" y1="332" x2="340" y2="352" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+
+<!-- ─── Step 3: Idempotency guard ──────────────────────── -->
+<text class="step" x="16" y="370">③ GUARD</text>
+<rect x="190" y="358" width="300" height="54" rx="6" fill="#FAEEDA" stroke="#FAC775" stroke-width="0.5"/>
+<text class="th" x="340" y="377" text-anchor="middle" dominant-baseline="central" fill="#412402">INSERT case_replay_history</text>
+<text class="ts" x="340" y="396" text-anchor="middle" dominant-baseline="central" fill="#633806">idempotency_key = UUID (pre-generated)</text>
+
+<line x1="340" y1="412" x2="340" y2="422" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+
+<!-- Diamond 3 -->
+<polygon points="340,424 404,446 340,468 276,446" fill="#F1EFE8" stroke="#B4B2A9" stroke-width="0.5"/>
+<text class="ts" x="340" y="449" text-anchor="middle" dominant-baseline="central">Duplicate key?</text>
+
+<text class="dim" x="407" y="441">YES</text>
+<line x1="404" y1="446" x2="484" y2="446" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+<rect x="484" y="433" width="160" height="26" rx="6" fill="#FAEEDA" stroke="#FAC775" stroke-width="0.5"/>
+<text class="ts" x="564" y="446" text-anchor="middle" dominant-baseline="central" fill="#412402">Already logged — stop</text>
+
+<text class="dim" x="344" y="479">NO</text>
+<line x1="340" y1="468" x2="340" y2="488" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+
+<!-- ─── Step 4: Process and release ────────────────────── -->
+<text class="step" x="16" y="506">④ PROCESS</text>
+<rect x="210" y="494" width="260" height="36" rx="6" fill="#E6F1FB" stroke="#85B7EB" stroke-width="0.5"/>
+<text class="th" x="340" y="512" text-anchor="middle" dominant-baseline="central" fill="#042C53">Execute replay logic</text>
+
+<line x1="340" y1="530" x2="340" y2="546" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+
+<rect x="190" y="550" width="300" height="54" rx="6" fill="#E1F5EE" stroke="#5DCAA5" stroke-width="0.5"/>
+<text class="th" x="340" y="569" text-anchor="middle" dominant-baseline="central" fill="#085041">UPDATE cases — release lock</text>
+<text class="ts" x="340" y="588" text-anchor="middle" dominant-baseline="central" fill="#0F6E56">final status · locked_by=NULL · version++</text>
+
+<line x1="340" y1="604" x2="340" y2="620" stroke="#B4B2A9" stroke-width="1" marker-end="url(#arr)"/>
+
+<rect x="190" y="624" width="300" height="54" rx="6" fill="#FAEEDA" stroke="#FAC775" stroke-width="0.5"/>
+<text class="th" x="340" y="643" text-anchor="middle" dominant-baseline="central" fill="#412402">UPDATE replay_history</text>
+<text class="ts" x="340" y="662" text-anchor="middle" dominant-baseline="central" fill="#633806">outcome = SUCCESS / FAILURE · completed_at</text>
+
+<!-- ─── Transaction note ───────────────────────────────── -->
+<text class="dim" x="340" y="694" text-anchor="middle">Steps ②–④ run atomically in one database transaction</text>
+
+<!-- ─── Crash safety net ───────────────────────────────── -->
+<rect x="80" y="706" width="520" height="44" rx="6" fill="#F1EFE8" stroke="#D3D1C7" stroke-width="0.5" stroke-dasharray="4 3"/>
+<text class="ts" x="340" y="722" text-anchor="middle" fill="#5f5e5a">Crash safety net — if a scheduler instance dies mid-process,</text>
+<text class="ts" x="340" y="740" text-anchor="middle" fill="#5f5e5a">lock_expires_at &lt; now() makes the case eligible for re-pickup</text>
+
+</svg>
+</body></html>

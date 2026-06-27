@@ -1,0 +1,53 @@
+<configuration>
+  <springProperty scope="context" name="appName" source="spring.application.name"/>
+  <springProperty scope="context" name="appEnv"  source="APP_ENV" defaultValue="local"/>
+
+  <!-- JSON console appender via Logstash encoder -->
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+      <providers>
+        <timestamp><fieldName>timestamp</fieldName><timeZone>UTC</timeZone></timestamp>
+        <logLevel><fieldName>level</fieldName></logLevel>
+        <loggerName>
+          <fieldName>logger</fieldName>
+          <shortenedLoggerNameLength>36</shortenedLoggerNameLength>
+        </loggerName>
+        <threadName><fieldName>thread</fieldName></threadName>
+        <message><fieldName>message</fieldName></message>
+        <!-- MDC: correlationId, caseId, customerId, traceId, spanId all land here -->
+        <mdc/>
+        <arguments/>
+        <stackTrace>
+          <fieldName>stackTrace</fieldName>
+          <throwableConverter class="net.logstash.logback.stacktrace.ShortenedThrowableConverter">
+            <maxDepthPerCause>8</maxDepthPerCause>
+            <rootCauseFirst>true</rootCauseFirst>
+          </throwableConverter>
+        </stackTrace>
+      </providers>
+      <customFields>{"app":"${appName}","env":"${appEnv}"}</customFields>
+    </encoder>
+  </appender>
+
+  <!-- Async wrapper: logging never blocks the request thread -->
+  <appender name="ASYNC" class="ch.qos.logback.classic.AsyncAppender">
+    <appender-ref ref="CONSOLE"/>
+    <queueSize>1024</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+    <includeCallerData>false</includeCallerData>
+  </appender>
+
+  <logger name="com.casemanagement" level="INFO" additivity="false">
+    <appender-ref ref="ASYNC"/>
+  </logger>
+  <logger name="org.hibernate.SQL"  level="WARN" additivity="false">
+    <appender-ref ref="ASYNC"/>
+  </logger>
+  <logger name="com.zaxxer.hikari" level="INFO" additivity="false">
+    <appender-ref ref="ASYNC"/>
+  </logger>
+
+  <root level="WARN">
+    <appender-ref ref="ASYNC"/>
+  </root>
+</configuration>
