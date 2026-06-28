@@ -42,6 +42,7 @@ public class CaseServiceImpl implements CaseService {
             if (idempotencyKey != null) {
                 var existing = caseRepository.findByIdempotencyKey(idempotencyKey);
                 if (existing.isPresent()) {
+                    // TODO check for existing case if its status is in repair or in progress, then we can return the existing case instead of creating a new one.
                     metrics.getIdempotentCreateHit().increment();
                     log.info("Idempotent create hit: key={} existingCaseId={}",
                              idempotencyKey, existing.get().getCaseId());

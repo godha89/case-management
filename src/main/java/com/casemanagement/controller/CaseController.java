@@ -25,6 +25,9 @@ public class CaseController {
 
     @Value("${case.scheduler.claim-batch-size:50}")
     private int defaultClaimBatchSize;
+    //idemptency key is mandatory, its value should be a combination of customerId and journeyName and userSessionId,
+    // so that if the same customer creates the same journey again in same session,
+    // it will be treated as a duplicate and return the existing case instead of creating a new one.
 
     // ── POST /v1/cases ────────────────────────────────────────────────────────
     // Create a new case.
@@ -36,9 +39,6 @@ public class CaseController {
         @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey,
         @Valid @RequestBody CreateCaseRequest request
     ) {
-        boolean isNew = idempotencyKey == null ||
-            /* If key present, service returns existing if duplicate — let it decide */
-            true;
 
         CaseResponse response = caseService.createCase(idempotencyKey, request);
 
