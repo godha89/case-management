@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: case-management
+
+  # ── Virtual Threads (Java 21 Loom) ─────────────────────────────────────────
+  # One property enables virtual threads for the entire Tomcat thread pool.
+  # No code changes needed — every @Transactional, JPA call, and JDBC query
+  # just works; threads park instead of block, giving WebFlux-level concurrency
+  # without the reactive programming model.
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/case_management_db
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      minimum-idle: 10
+      maximum-pool-size: 50        # higher ceiling is safe with virtual threads
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      pool-name: CaseManagementPool
+      # Leak detection: warns if a connection is held > 5 s (useful in logs)
+      leak-detection-threshold: 5000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc.batch_size: 50
+        order_inserts: true
+        order_updates: true
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+  # Compression reduces payload size for list responses
+  compression:
+    enabled: true
+    min-response-size: 2048
+
+# ── Scheduler ──────────────────────────────────────────────────────────────────
+case:
+  scheduler:
+    claim-batch-size: 50
+
+# ── Actuator ───────────────────────────────────────────────────────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus, loggers
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+    prometheus:
+      enabled: true
+  # Attach traceId + spanId to every health/info response automatically
+  tracing:
+    sampling:
+      probability: 1.0             # 100% in dev; lower to 0.1 in prod
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${APP_ENV:local}
+
+# ── Logging ────────────────────────────────────────────────────────────────────
+logging:
+  config: classpath:logback-spring.xml
+  level:
+    com.casemanagement: INFO
+    org.hibernate.SQL: WARN
+    org.springframework.web: WARN
